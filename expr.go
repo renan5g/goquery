@@ -93,6 +93,34 @@ func (m *MathExpression) As(alias string) Expression {
 	}
 }
 
+type OrderByExpression struct {
+	Expression Expression
+	Direction  string // ASC or DESC
+}
+
+func (o *OrderByExpression) ToSQL(dialect Dialect, argIndex *int) (string, []any) {
+	exprSQL, args := o.Expression.ToSQL(dialect, argIndex)
+	return fmt.Sprintf("%s %s", exprSQL, o.Direction), args
+}
+
+func (o *OrderByExpression) As(alias string) Expression {
+	return o
+}
+
+func Asc(expr any) *OrderByExpression {
+	return &OrderByExpression{
+		Expression: ToExpression(expr),
+		Direction:  "ASC",
+	}
+}
+
+func Desc(expr any) *OrderByExpression {
+	return &OrderByExpression{
+		Expression: ToExpression(expr),
+		Direction:  "DESC",
+	}
+}
+
 func Count(expr any) Expression {
 	switch e := expr.(type) {
 	case Expression:
@@ -177,7 +205,6 @@ func CurrentTimestamp() Expression {
 	return &SQLFunction{Function: "CURRENT_TIMESTAMP", Args: []Expression{}}
 }
 
-// Mathematical operations
 func Add(left, right Expression) Expression {
 	return &MathExpression{Left: left, Operator: "+", Right: right}
 }

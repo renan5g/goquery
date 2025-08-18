@@ -2,9 +2,6 @@ package goquery
 
 import "fmt"
 
-// Basic types implementation
-
-// TableImpl represents a database table
 type TableImpl struct {
 	TableName string
 	Alias     string
@@ -44,7 +41,6 @@ func (t *TableImpl) GetAlias() string {
 	return t.Alias
 }
 
-// ColumnImpl represents a database column
 type ColumnImpl struct {
 	Name  string
 	Table string
@@ -81,7 +77,6 @@ func (c *ColumnImpl) GetColumnName() string {
 	return c.Name
 }
 
-// RawExpressionImpl represents raw SQL
 type RawExpressionImpl struct {
 	SQL   string
 	Args  []any
@@ -107,24 +102,18 @@ func (r *RawExpressionImpl) As(alias string) Expression {
 	}
 }
 
-// Factory functions
-
-// NewTable creates a new table reference
 func NewTable(name string) Table {
 	return &TableImpl{TableName: name}
 }
 
-// NewColumn creates a new column reference
 func NewColumn(name string) Column {
 	return &ColumnImpl{Name: name}
 }
 
-// Raw creates a raw SQL expression
 func Raw(sql string, args ...any) Expression {
 	return &RawExpressionImpl{SQL: sql, Args: args}
 }
 
-// ToExpression converts any value to Expression
 func ToExpression(value any) Expression {
 	switch v := value.(type) {
 	case *ColumnImpl:

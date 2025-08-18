@@ -11,6 +11,11 @@ type Executor interface {
 	ExecContext(ctx context.Context, query string, args ...any) (Result, error)
 }
 
+type DialectExecutor interface {
+	Executor
+	GetDialect() Dialect
+}
+
 type Result interface {
 	LastInsertId() (int64, error)
 	RowsAffected() (int64, error)
@@ -35,6 +40,7 @@ type Dialect interface {
 	SupportsReturning() bool
 	SupportsUpsert() bool
 	LimitClause(limit, offset int) string
+	ShouldSortKeys() bool
 }
 
 type Expression interface {
@@ -72,6 +78,7 @@ type QueryBuilder interface {
 
 type SelectQuery interface {
 	Expression
+	Distinct() SelectQuery
 	From(table any) SelectQuery
 	Join(table any, condition string, alias ...string) SelectQuery
 	LeftJoin(table any, condition string, alias ...string) SelectQuery
@@ -81,7 +88,7 @@ type SelectQuery interface {
 	Where(conditions ...Condition) SelectQuery
 	GroupBy(columns ...any) SelectQuery
 	Having(conditions ...Condition) SelectQuery
-	OrderBy(column any, desc ...bool) SelectQuery
+	OrderBy(columns ...any) SelectQuery
 	Limit(limit int) SelectQuery
 	Offset(offset int) SelectQuery
 	Union(query SelectQuery) SelectQuery
@@ -90,37 +97,28 @@ type SelectQuery interface {
 	Build() (string, []any)
 	Query(ctx context.Context) (Rows, error)
 	QueryRow(ctx context.Context) Row
-	Scan(ctx context.Context, dest ...any) error
-	ScanOne(ctx context.Context, dest any) error
-	ScanInto(ctx context.Context, dest any) error
+	Scan(ctx context.Context, dest any) error
 	With(name string, query SelectQuery) SelectQuery
 }
 
 type InsertQuery interface {
-	Values(values map[string]any) InsertQuery
-	ValuesFromStruct(s any) InsertQuery
-	ValuesRow(values ...any) InsertQuery
+	Values(values any) InsertQuery
 	Columns(columns ...string) InsertQuery
 	OnConflict(clause string) InsertQuery
 	Returning(columns ...any) InsertQuery
 	Build() (string, []any)
 	Exec(ctx context.Context) (Result, error)
-	Scan(ctx context.Context, dest ...any) error
-	ScanOne(ctx context.Context, dest any) error
-	ScanInto(ctx context.Context, dest any) error
+	Scan(ctx context.Context, dest any) error
 }
 
 type UpdateQuery interface {
 	Set(column any, value any) UpdateQuery
-	SetMap(values map[string]any) UpdateQuery
-	SetFromStruct(s any) UpdateQuery
+	Values(values any) UpdateQuery
 	Where(conditions ...Condition) UpdateQuery
 	Returning(columns ...any) UpdateQuery
 	Build() (string, []any)
 	Exec(ctx context.Context) (Result, error)
-	Scan(ctx context.Context, dest ...any) error
-	ScanOne(ctx context.Context, dest any) error
-	ScanInto(ctx context.Context, dest any) error
+	Scan(ctx context.Context, dest any) error
 }
 
 type DeleteQuery interface {
@@ -129,9 +127,7 @@ type DeleteQuery interface {
 	Returning(columns ...any) DeleteQuery
 	Build() (string, []any)
 	Exec(ctx context.Context) (Result, error)
-	Scan(ctx context.Context, dest ...any) error
-	ScanOne(ctx context.Context, dest any) error
-	ScanInto(ctx context.Context, dest any) error
+	Scan(ctx context.Context, dest any) error
 }
 
 type RawQuery interface {
@@ -140,8 +136,7 @@ type RawQuery interface {
 	Exec(ctx context.Context) (Result, error)
 	Query(ctx context.Context) (Rows, error)
 	QueryRow(ctx context.Context) Row
-	ScanOne(ctx context.Context, dest any) error
-	ScanInto(ctx context.Context, dest any) error
+	Scan(ctx context.Context, dest any) error
 }
 
 type Scannable interface {

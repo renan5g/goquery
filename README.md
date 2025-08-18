@@ -1,200 +1,271 @@
-# goquery - Query Builder para Go
+# GoQuery
 
-Um query builder limpo e sem ciclos de importação para construir queries SQL de forma type-safe.
+Uma biblioteca Go para construção de queries SQL de forma fluente e type-safe.
 
 ## Características
 
-✅ **Sem Ciclos de Importação** - Estrutura limpa e organizadas
-✅ **ScanInto Completo** - Mapeia resultados automaticamente em structs usando reflection
-✅ **Múltiplos Dialetos** - Suporte para PostgreSQL, MySQL e SQLite
-✅ **Múltiplos Adaptadores** - Suporte para pgx e database/sql
-✅ **Condições Completas** - Todas as condições SQL implementadas
-✅ **Funções SQL** - Agregações, strings, matemática e data/hora
-✅ **Type-Safe** - Interfaces bem definidas
-✅ **Reflection** - ValuesFromStruct e SetFromStruct
+- **Query Builder Fluente**: API encadeada para construir queries SQL
+- **Suporte a Múltiplos Dialetores**: PostgreSQL, MySQL, SQLite, etc.
+- **WHERE Encadeado**: Suporte completo a condições encadeadas
+- **Keys Ordenadas**: Consistência nas queries INSERT e UPDATE
+- **Arquitetura Simples**: Executores e dialetores separados
+
+## Instalação
+
+```bash
+go get github.com/renan5g/goquery
+```
 
 ## Uso Básico
+
+### Criando um QueryBuilder
 
 ```go
 import "github.com/renan5g/goquery"
 
-// Configurar conexão e query builder
-db := goquery.NewPgxPool(pool)
-qb := goquery.NewQueryBuilder(db, goquery.PostgresDialect)
+// Opção 1: Com dialector explícito (recomendado)
+executor := &MyExecutor{}
+dialect := &goquery.PostgreSQLDialect{}
+qb := goquery.NewQueryBuilder(executor, dialect)
 
-// Criar tabela
-users := goquery.NewTable("users")
+// Opção 2: Detecção automática de dialector
+executor := &MyDialectExecutor{} // implementa DialectExecutor
+qb := goquery.NewQueryBuilderWithDialect(executor)
+```
 
-// SELECT com condições
-query := qb.Select("*").
-    From(users).
+### WHERE Encadeado
+
+```go
+// WHERE encadeado simples
+query := qb.Select("id", "name").
+    From("users").
+    Where(goquery.Eq("active", true)).
+    Where(goquery.Gt("id", 10)).
+    Where(goquery.Like("name", "John%"))
+
+// WHERE com múltiplas condições
+query := qb.Select("id", "name").
+    From("users").
     Where(
-        goquery.And(
-            goquery.Eq("active", true),
-            goquery.In("role", "admin", "user"),
-            goquery.IsNotNull("email"),
-        ),
-    ).
-    OrderBy("created_at", true).
-    Limit(10)
+        goquery.Eq("active", true),
+        goquery.Gt("id", 10),
+        goquery.Like("name", "John%"),
+    )
 
-// Executar e mapear para structs
-var userList []User
-err := query.ScanInto(ctx, &userList)
-```
-
-## Exemplos Avançados
-
-### INSERT com struct
-
-```go
-user := User{Name: "João", Email: "joao@test.com"}
-err := qb.Insert("users").
-    ValuesFromStruct(user).
-    Exec(ctx)
-```
-
-### UPDATE com condições
-
-```go
-err := qb.Update("users").
-    Set("name", "João Updated").
-    SetMap(map[string]any{
-        "email": "novo@email.com",
-        "updated_at": time.Now(),
-    }).
-    Where(goquery.Eq("id", 1)).
-    Exec(ctx)
-```
-
-### JOINs e Subqueries
-
-```go
-posts := goquery.NewTable("posts")
-subquery := qb.Select(goquery.Count("*")).
-    From(posts).
-    Where(goquery.Eq("user_id", users.Col("id")))
-
-query := qb.Select(users.Col("name"), subquery.As("post_count")).
-    From(users).
-    LeftJoin(posts, "users.id = posts.user_id").
-    GroupBy("users.id")
-```
-
-### UNION e UNION ALL
-
-```go
-// Query para usuários ativos
-activeUsers := qb.Select("id", "name", "email").
+// WHERE complexo com OR
+query := qb.Select("id", "name").
     From("users").
-    Where(goquery.Eq("active", true))
-
-// Query para usuários admin (mesmo se inativos)
-adminUsers := qb.Select("id", "name", "email").
-    From("users").
-    Where(goquery.Eq("role", "admin"))
-
-// UNION - remove duplicatas
-allUsers := activeUsers.Union(adminUsers).
-    OrderBy("name").
-    Limit(100)
-
-// UNION ALL - mantém duplicatas (mais rápido)
-allUsersWithDuplicates := activeUsers.UnionAll(adminUsers).
-    OrderBy("name")
-
-// Múltiplas UNIONs
-moderators := qb.Select("id", "name", "email").
-    From("users").
-    Where(goquery.Eq("role", "moderator"))
-
-combinedUsers := activeUsers.
-    Union(adminUsers).
-    UnionAll(moderators).
-    OrderBy("name")
+    Where(goquery.Or(
+        goquery.Eq("id", 1),
+        goquery.Eq("id", 2),
+        goquery.Eq("id", 3),
+    ))
 ```
 
-### Funções e Agregações
+### INSERT com Keys Ordenadas
 
 ```go
-query := qb.Select(
-    users.Col("status"),
-    goquery.Count("*"),
-    goquery.Avg("age"),
-    goquery.Concat("first_name", " ", "last_name").As("full_name"),
-).From(users).
-GroupBy("status").
-Having(goquery.Gt(goquery.Count("*"), 5))
+// Keys sempre ordenadas alfabeticamente
+values := map[string]any{
+    "zebra":  "value1",
+    "apple":  "value2",
+    "banana": "value3",
+}
+
+query := qb.Insert("users").Values(values)
+// Sempre gera: INSERT INTO users (apple, banana, zebra) VALUES ($1, $2, $3)
 ```
 
-## Dialetos Suportados
+### UPDATE com Keys Ordenadas
 
 ```go
-// PostgreSQL
-qb := goquery.NewQueryBuilder(db, goquery.PostgresDialect)
+// Campos SET sempre ordenados
+values := map[string]any{
+    "zebra":  "value1",
+    "apple":  "value2",
+    "banana": "value3",
+}
 
-// MySQL
-qb := goquery.NewQueryBuilder(db, goquery.MySQL)
-
-// SQLite
-qb := goquery.NewQueryBuilder(db, goquery.SQLite)
+query := qb.Update("users").
+    SetMap(values).
+    Where(goquery.Eq("id", 1))
+// Sempre gera: UPDATE users SET apple = $1, banana = $2, zebra = $3 WHERE id = $4
 ```
 
-## Adaptadores Disponíveis
+## Arquitetura
+
+### Interfaces
 
 ```go
-// PostgreSQL com pgx
-db := goquery.NewPgxPoolAdapter(pool)
-db := goquery.NewPgxAdapter(conn)
-db := goquery.NewPgxTxAdapter(tx)
+// Executor básico
+type Executor interface {
+    QueryContext(ctx context.Context, query string, args ...any) (Rows, error)
+    QueryRowContext(ctx context.Context, query string, args ...any) Row
+    ExecContext(ctx context.Context, query string, args ...any) (Result, error)
+}
 
-// MySQL/SQLite com database/sql
-db := goquery.NewSQLAdapter(sqlDB)
-db := goquery.NewSQLTxAdapter(sqlTx)
+// Executor com dialector (opcional)
+type DialectExecutor interface {
+    Executor
+    GetDialect() Dialect
+}
+
+// Dialector
+type Dialect interface {
+    Name() string
+    QuoteIdentifier(name string) string
+    Placeholder(index int) string
+    SupportsReturning() bool
+    SupportsUpsert() bool
+    LimitClause(limit, offset int) string
+}
 ```
 
-## Condições Disponíveis
+### Implementando um Executor
 
-- `Eq`, `Ne` - Igualdade e diferença
-- `Lt`, `Le`, `Gt`, `Ge` - Comparações numéricas
-- `In`, `NotIn` - Inclusão em listas
-- `Like`, `NotLike` - Padrões de texto
-- `IsNull`, `IsNotNull` - Verificação de nulidade
-- `Between`, `NotBetween` - Intervalos
-- `Exists`, `NotExists` - Subqueries
-- `And`, `Or`, `Not` - Operadores lógicos
+```go
+type MyExecutor struct {
+    db *sql.DB
+}
 
-## Funções SQL
+func (e *MyExecutor) QueryContext(ctx context.Context, query string, args ...any) (Rows, error) {
+    rows, err := e.db.QueryContext(ctx, query, args...)
+    if err != nil {
+        return nil, err
+    }
+    return &MyRows{rows: rows}, nil
+}
 
-### Agregações
+func (e *MyExecutor) QueryRowContext(ctx context.Context, query string, args ...any) Row {
+    row := e.db.QueryRowContext(ctx, query, args...)
+    return &MyRow{row: row}
+}
 
-- `Count`, `Sum`, `Avg`, `Min`, `Max`
-
-### Strings
-
-- `Concat`, `Upper`, `Lower`, `Length`, `Trim`, `Substring`
-
-### Matemática
-
-- `Add`, `Subtract`, `Multiply`, `Divide`
-
-### Data/Hora
-
-- `Now`, `CurrentDate`, `CurrentTime`, `CurrentTimestamp`
-
-## Estrutura de Projeto
-
-```
-goquery/
-├── interfaces.go    # Interfaces principais
-├── types.go        # Tipos básicos (Table, Column, etc.)
-├── conditions.go   # Implementação de condições
-├── functions.go    # Funções SQL
-├── dialects.go     # Dialetos de banco
-├── adapters.go     # Adaptadores de conexão
-├── builder.go      # Query builder principal
-├── queries.go      # INSERT, UPDATE, DELETE
-└── scanner.go      # Reflection e ScanInto
+func (e *MyExecutor) ExecContext(ctx context.Context, query string, args ...any) (Result, error) {
+    result, err := e.db.ExecContext(ctx, query, args...)
+    if err != nil {
+        return nil, err
+    }
+    return &MyResult{result: result}, nil
+}
 ```
 
-Este pacote resolve todos os problemas de ciclo de importação e fornece uma API limpa e completa para construção de queries SQL.
+### Implementando um DialectExecutor
+
+```go
+type MyDialectExecutor struct {
+    db      *sql.DB
+    dialect Dialect
+}
+
+// Implementa Executor
+func (e *MyDialectExecutor) QueryContext(ctx context.Context, query string, args ...any) (Rows, error) {
+    // implementação...
+}
+
+func (e *MyDialectExecutor) QueryRowContext(ctx context.Context, query string, args ...any) Row {
+    // implementação...
+}
+
+func (e *MyDialectExecutor) ExecContext(ctx context.Context, query string, args ...any) (Result, error) {
+    // implementação...
+}
+
+// Implementa DialectExecutor
+func (e *MyDialectExecutor) GetDialect() Dialect {
+    return e.dialect
+}
+```
+
+## Exemplo Prático com PostgreSQL
+
+```go
+import (
+    "context"
+    "database/sql"
+    "github.com/renan5g/goquery"
+    _ "github.com/lib/pq"
+)
+
+// Executor para database/sql
+type SQLExecutor struct {
+    db *sql.DB
+}
+
+func (e *SQLExecutor) QueryContext(ctx context.Context, query string, args ...any) (Rows, error) {
+    rows, err := e.db.QueryContext(ctx, query, args...)
+    if err != nil {
+        return nil, err
+    }
+    return &SQLRows{rows: rows}, nil
+}
+
+func (e *SQLExecutor) QueryRowContext(ctx context.Context, query string, args ...any) Row {
+    row := e.db.QueryRowContext(ctx, query, args...)
+    return &SQLRow{row: row}
+}
+
+func (e *SQLExecutor) ExecContext(ctx context.Context, query string, args ...any) (Result, error) {
+    result, err := e.db.ExecContext(ctx, query, args...)
+    if err != nil {
+        return nil, err
+    }
+    return &SQLResult{result: result}, nil
+}
+
+// Uso
+func main() {
+    db, err := sql.Open("postgres", "postgres://user:pass@localhost/dbname?sslmode=disable")
+    if err != nil {
+        log.Fatal(err)
+    }
+    defer db.Close()
+
+    executor := &SQLExecutor{db: db}
+    qb := goquery.NewQueryBuilder(executor, &goquery.PostgreSQLDialect{})
+
+    // Query simples
+    query := qb.Select("id", "name", "email").
+        From("users").
+        Where(goquery.Eq("active", true)).
+        OrderBy("name")
+
+    var users []User
+    err = query.ScanInto(context.Background(), &users)
+    if err != nil {
+        log.Fatal(err)
+    }
+
+    // INSERT
+    err = qb.Insert("users").
+        Values(map[string]any{
+            "name":  "João Silva",
+            "email": "joao@example.com",
+            "active": true,
+        }).
+        Exec(context.Background())
+
+    // UPDATE
+    err = qb.Update("users").
+        Set("name", "João Silva Updated").
+        Where(goquery.Eq("id", 1)).
+        Exec(context.Background())
+}
+```
+
+## Benefícios da Arquitetura
+
+1. **Simplicidade**: Sem complexidade desnecessária de drivers
+2. **Flexibilidade**: Pode usar qualquer executor com qualquer dialector
+3. **Testabilidade**: Fácil de mockar e testar
+4. **Extensibilidade**: Fácil de adicionar novos executores e dialetores
+5. **Consistência**: Keys ordenadas garantem SQL previsível
+
+## Exemplos Completos
+
+Veja os arquivos de teste para exemplos mais detalhados:
+
+- `query_select_test.go` - Exemplos de SELECT
+- `query_insert_test.go` - Exemplos de INSERT
+- `query_update_test.go` - Exemplos de UPDATE
+- `query_delete_test.go` - Exemplos de DELETE

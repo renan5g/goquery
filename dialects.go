@@ -43,6 +43,10 @@ func (d PostgreSQLDialect) LimitClause(limit, offset int) string {
 	return ""
 }
 
+func (d PostgreSQLDialect) ShouldSortKeys() bool {
+	return true
+}
+
 type MySQLDialect struct{}
 
 func (d MySQLDialect) Name() string {
@@ -75,6 +79,10 @@ func (d MySQLDialect) LimitClause(limit, offset int) string {
 	return ""
 }
 
+func (d MySQLDialect) ShouldSortKeys() bool {
+	return true
+}
+
 type SQLiteDialect struct{}
 
 func (d SQLiteDialect) Name() string {
@@ -105,4 +113,8 @@ func (d SQLiteDialect) LimitClause(limit, offset int) string {
 		return fmt.Sprintf("LIMIT %d", limit)
 	}
 	return ""
+}
+
+func (d SQLiteDialect) ShouldSortKeys() bool {
+	return true
 }

@@ -5,6 +5,11 @@ import (
 	"strings"
 )
 
+type RawCondition struct {
+	SQL  string
+	Args []any
+}
+
 type EqCondition struct {
 	Column any
 	Value  any
@@ -95,16 +100,9 @@ type AndCondition struct {
 	Conditions []Condition
 }
 
-func buildColumnRef(column any, dialect Dialect) string {
-	switch col := column.(type) {
-	case string:
-		return dialect.QuoteIdentifier(col)
-	case Expression:
-		sql, _ := col.ToSQL(dialect, new(int))
-		return sql
-	default:
-		return dialect.QuoteIdentifier(fmt.Sprintf("%v", column))
-	}
+func (rc *RawCondition) Build(dialect Dialect, argIndex *int) (string, []any) {
+	*argIndex += len(rc.Args)
+	return rc.SQL, rc.Args
 }
 
 func (c *EqCondition) Build(dialect Dialect, argIndex *int) (string, []any) {
@@ -374,4 +372,16 @@ func Or(conditions ...Condition) Condition {
 
 func And(conditions ...Condition) Condition {
 	return &AndCondition{Conditions: conditions}
+}
+
+func buildColumnRef(column any, dialect Dialect) string {
+	switch col := column.(type) {
+	case string:
+		return dialect.QuoteIdentifier(col)
+	case Expression:
+		sql, _ := col.ToSQL(dialect, new(int))
+		return sql
+	default:
+		return dialect.QuoteIdentifier(fmt.Sprintf("%v", column))
+	}
 }
